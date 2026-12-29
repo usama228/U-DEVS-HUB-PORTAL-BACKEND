@@ -4,8 +4,8 @@
   "description": "",
   "main": "app.js",
   "scripts": {
-    "start": "node app.js",
-    "dev": "nodemon app.js",
+    "start": "node initiate && node app.js",
+    "dev": "node initiate && nodemon app.js",
     "seed": "node seed.js",
     "test:db": "node testConnection.js"
   },
