@@ -7,7 +7,8 @@
     "start": "node app.js",
     "dev": "nodemon app.js",
     "seed": "node seed.js",
-    "test:db": "node testConnection.js"
+    "test:db": "node testConnection.js",
+    "dev:token": "node scripts/devToken.js"
   },
   "keywords": [],
   "author": "",
