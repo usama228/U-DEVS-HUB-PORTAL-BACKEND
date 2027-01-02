@@ -2,7 +2,8 @@ const fs = require('fs');
 const path = require('path');
 
 // Private folder OUTSIDE public/. Files here are only served through an authenticated route.
-const privateDir = path.join(__dirname, '..', 'storage', 'private');
+// STORAGE_DIR lets the tests use their own folder.
+const privateDir = path.resolve(process.env.STORAGE_DIR || path.join(__dirname, '..', 'storage', 'private'));
 fs.mkdirSync(privateDir, { recursive: true });
 
 module.exports = {

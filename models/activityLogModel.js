@@ -9,7 +9,7 @@ const ActivityLog = sequelize.define(
   'ActivityLog',
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
-    actorId: { type: DataTypes.UUID, allowNull: false }, // FK is declared in associations.js
+    actorId: { type: DataTypes.UUID, allowNull: true }, // empty = done by the system. FK is in associations.js
     module: { type: DataTypes.STRING(50), allowNull: false },
     action: { type: DataTypes.STRING(50), allowNull: false },
     entityType: { type: DataTypes.STRING(50), allowNull: true },

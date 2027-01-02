@@ -12,7 +12,7 @@ const { parsePagination } = require('../utils/pagination');
 const { removeStoredFile } = require('../utils/files');
 
 // Fields an admin may set through the API. Passwords are NOT here on purpose.
-const EDITABLE = ['fullName', 'email', 'phone', 'guardianPhone', 'linkedinUrl', 'cnicNumber', 'companyName', 'role'];
+const EDITABLE = ['fullName', 'email', 'phone', 'guardianPhone', 'linkedinUrl', 'cnicNumber', 'companyName', 'interest', 'role'];
 const FILE_FIELDS = { photo: 'photoPath', cnicFront: 'cnicFrontPath', cnicBack: 'cnicBackPath' };
 const DOCUMENT_COLUMNS = { photo: 'photoPath', 'cnic-front': 'cnicFrontPath', 'cnic-back': 'cnicBackPath' };
 
@@ -29,7 +29,7 @@ const cleanBody = (body) => {
       value = value.trim();
       if (value === '') value = null;
     }
-    if (key === 'role' && value === null) continue; // fall back to the model default
+    if (key === 'role' && value === null) continue; // an empty role box means "no change"
     out[key] = value;
   }
   return out;
@@ -81,8 +81,8 @@ const assertNotSelf = (actor, targetId, message) => {
 
 exports.listUsers = async (viewer, query) => {
   const { page, limit, offset } = parsePagination(query);
-  const where = {};
-  if (query.role) where.role = query.role;
+  // Customers are shown under Services, so they are listed only when asked for
+  const where = { role: query.role || { [Op.ne]: 'customer' } };
   if (query.status) where.status = query.status;
   if (query.q) {
     // Escape % _ and \ so a search for "50%" is not treated as a wildcard
@@ -106,9 +106,8 @@ exports.getUser = async (viewer, id) => {
 
 // Returns the file location; the controller streams it.
 exports.getDocumentPath = async (viewer, id, type) => {
-  const privileged = ['admin', 'hr'].includes(viewer.role);
-  // Admin and HR see everything. Anyone else may only see their own photo.
-  const allowed = privileged || (type === 'photo' && viewer.id === id);
+  // Admin and the owner see everything. HR sees photos only, never CNIC images.
+  const allowed = viewer.role === 'admin' || viewer.id === id || (viewer.role === 'hr' && type === 'photo');
   if (!allowed) throw new ApiError(403, 'FORBIDDEN', 'You do not have permission to view this document');
 
   const user = await User.findByPk(id);
@@ -202,9 +201,9 @@ exports.setStatus = async (actor, id, status, ip) => {
       assertNotSelf(actor, target.id, 'You cannot deactivate your own account');
       await assertNotLastActiveAdmin(target, t);
       // tokenVersion + 1 logs the user out everywhere
-      await target.update({ status, tokenVersion: target.tokenVersion + 1 }, { transaction: t, validate: false });
+      await target.update({ status, deactivatedAt: new Date(), tokenVersion: target.tokenVersion + 1 }, { transaction: t, validate: false });
     } else {
-      await target.update({ status, failedLoginCount: 0, lockedUntil: null }, { transaction: t, validate: false });
+      await target.update({ status, deactivatedAt: null, failedLoginCount: 0, lockedUntil: null }, { transaction: t, validate: false });
     }
 
     await logActivity(
@@ -225,8 +224,8 @@ exports.setStatus = async (actor, id, status, ip) => {
 };
 
 exports.resetPassword = async (actor, id, body, ip) => {
-  // Spec: an admin cannot reset their own password. Another admin does it.
-  assertNotSelf(actor, id, 'You cannot reset your own password. Ask another admin.');
+  // Spec: this is only for other users. Admins change their own password through /auth/change-password.
+  assertNotSelf(actor, id, 'You cannot reset your own password here');
 
   const givenPassword = body.password ? String(body.password) : null;
   const password = givenPassword || generatePassword();

@@ -1,6 +1,6 @@
 require('dotenv').config();
 
-const required = ['DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_HOST'];
+const required = ['DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_HOST', 'JWT_SECRET'];
 const missing = required.filter((k) => !process.env[k]);
 if (missing.length) {
   throw new Error(
@@ -21,4 +21,6 @@ module.exports = {
     logging: process.env.DB_LOGGING === 'true', // set true to print every SQL query
   },
   jwtSecret: process.env.JWT_SECRET,
+  // Frontend addresses that may call the API, separated by commas
+  corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173').split(',').map((o) => o.trim()).filter(Boolean),
 };

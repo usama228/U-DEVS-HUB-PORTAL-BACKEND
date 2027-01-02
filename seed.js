@@ -1,6 +1,7 @@
 const sequelize = require('./config/db');
 const { User } = require('./models/associations');
 
+// Run "npm run migrate" first.
 // Names come from the spec. Emails and passwords come from .env.
 const ADMINS = [
   { fullName: 'Usama', emailKey: 'SEED_USAMA_EMAIL', passwordKey: 'SEED_USAMA_PASSWORD' },
@@ -19,8 +20,6 @@ const ADMINS = [
       }
       return { fullName: a.fullName, email, password };
     });
-
-    await sequelize.sync(); // creates missing tables only; never drops anything
 
     for (const a of admins) {
       // paranoid:false also finds soft-deleted rows, which still hold the unique email

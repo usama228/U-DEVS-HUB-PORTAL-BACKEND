@@ -6,8 +6,8 @@ const sequelize = require('../config/db');
 // Constants (spec: section 4 "Database models" and section 7 "Auth")
 // ---------------------------------------------------------------------------
 const BCRYPT_COST = 12;
-const ROLES = ['admin', 'hr', 'instructor', 'student', 'client', 'employee'];
-const DEFAULT_ROLE = 'employee';
+const ROLES = ['admin', 'hr', 'instructor', 'student', 'customer'];
+const INTERESTS = ['services', 'courses', 'both'];
 const CNIC_REGEX = /^\d{5}-\d{7}-\d{1}$|^\d{13}$/;
 const PHONE_REGEX = /^(03\d{9}|\+92\d{10})$/;
 
@@ -24,13 +24,10 @@ const User = sequelize.define(
       primaryKey: true,
     },
 
-    // Defaults to 'employee' (the lowest-privilege role) if nobody sets it.
-    // Real flows should still set it explicitly (admin form picks it, client
-    // signup forces 'client').
+    // No default on purpose: the admin form picks it, public sign-up forces 'customer'.
     role: {
       type: DataTypes.ENUM(...ROLES),
       allowNull: false,
-      defaultValue: DEFAULT_ROLE,
       validate: {
         isIn: { args: [ROLES], msg: `Role must be one of: ${ROLES.join(', ')}` },
       },
@@ -85,13 +82,18 @@ const User = sequelize.define(
     linkedinUrl: {
       type: DataTypes.STRING(500),
       allowNull: true,
-      validate: { isUrl: true },
+      validate: { isUrl: true, len: { args: [0, 500], msg: 'LinkedIn URL is too long' } },
     },
 
+    // Always stored with dashes, so one CNIC cannot be registered in two formats
     cnicNumber: {
       type: DataTypes.STRING(15),
       allowNull: true,
       unique: true,
+      set(value) {
+        const text = typeof value === 'string' ? value.trim() : value;
+        this.setDataValue('cnicNumber', /^\d{13}$/.test(text) ? text.replace(/^(\d{5})(\d{7})(\d)$/, '$1-$2-$3') : text);
+      },
       validate: {
         is: {
           args: [CNIC_REGEX],
@@ -111,6 +113,10 @@ const User = sequelize.define(
       type: DataTypes.STRING(255),
       allowNull: true,
     },
+    interest: {
+      type: DataTypes.ENUM(...INTERESTS),
+      allowNull: true,
+    },
 
     status: {
       type: DataTypes.ENUM('active', 'inactive'),
@@ -119,6 +125,12 @@ const User = sequelize.define(
       validate: {
         isIn: { args: [['active', 'inactive']], msg: 'Status must be active or inactive.' },
       },
+    },
+
+    // CNIC images are deleted 1 month after this date (cnicCleanupService)
+    deactivatedAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
     },
 
     // Login protection: 5 failed attempts locks the account for 15 minutes
@@ -170,7 +182,7 @@ const User = sequelize.define(
       withPassword: {},
     },
 
-    indexes: [{ fields: ['role'] }, { fields: ['status'] }],
+    indexes: [{ fields: ['role'] }, { fields: ['status'] }, { fields: ['created_by'] }],
 
     // Rules that depend on more than one field (spec section 9, "Users")
     validate: {
@@ -180,9 +192,13 @@ const User = sequelize.define(
         const missing = [];
         if (!this.cnicNumber) missing.push('cnicNumber');
         if (!this.linkedinUrl) missing.push('linkedinUrl');
-        if (!this.photoPath) missing.push('photo');
-        if (!this.cnicFrontPath) missing.push('cnicFront');
-        if (!this.cnicBackPath) missing.push('cnicBack');
+        // Images are needed once, when the person gets this role. After that nobody is asked
+        // again, even if the CNIC images were cleaned up while the account was inactive.
+        if (this.isNewRecord || this.changed('role')) {
+          if (!this.photoPath) missing.push('photo');
+          if (!this.cnicFrontPath) missing.push('cnicFront');
+          if (!this.cnicBackPath) missing.push('cnicBack');
+        }
         if (this.role === 'student' && !this.guardianPhone) missing.push('guardianPhone');
 
         if (missing.length) {
@@ -264,4 +280,5 @@ User.prototype.toSafeJSON = function (viewerRole, { detail = false } = {}) {
 
 module.exports = User;
 module.exports.ROLES = ROLES;
+module.exports.INTERESTS = INTERESTS;
 module.exports.PATTERNS = { CNIC_REGEX, PHONE_REGEX };
